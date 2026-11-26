@@ -1,0 +1,39 @@
+{
+  "nodes": {
+    "src": {
+      "type": "load_image",
+      "params": {"path": "examples/input.png"}
+    },
+    "fit": {
+      "type": "resize_to_allowed",
+      "inputs": {"image": "src"},
+      "params": {"sizes": [[1024, 1024], [1536, 1024], [1024, 1536]]}
+    },
+    "mask": {
+      "type": "make_mask",
+      "inputs": {"image": "fit"},
+      "params": {"shape": "color", "color": [215, 40, 40], "tolerance": 60, "grow": 12, "feather": 4}
+    },
+    "paint": {
+      "type": "inpaint",
+      "inputs": {"image": "fit", "mask": "mask"},
+      "params": {"provider": "opencv", "prompt": "plain brick wall", "method": "telea", "radius": 7},
+      "retries": 3,
+      "timeout": 60
+    },
+    "blend": {
+      "type": "composite",
+      "inputs": {"base": "fit", "overlay": "paint", "mask": "mask"}
+    },
+    "save_mask": {
+      "type": "save",
+      "inputs": {"image": "mask"},
+      "params": {"path": "examples/mask.png"}
+    },
+    "save_result": {
+      "type": "save",
+      "inputs": {"image": "blend"},
+      "params": {"path": "examples/output.png"}
+    }
+  }
+}
