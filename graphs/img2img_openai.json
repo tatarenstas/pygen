@@ -1,0 +1,53 @@
+{
+  "nodes": [
+    {
+      "id": "input",
+      "type": "input",
+      "params": {
+        "fields": {
+          "image": {"type": "image", "required": true},
+          "prompt": {"type": "string", "default": ""},
+          "num_images": {"type": "integer", "default": 1, "min": 1, "max": 4}
+        },
+        "values": {"image": "examples/input.png"}
+      }
+    },
+    {
+      "id": "fit",
+      "type": "resize_to_allowed",
+      "params": {"mode": "pad", "sizes": [[1024, 1024], [1536, 1024], [1024, 1536]]}
+    },
+    {
+      "id": "enhance",
+      "type": "enhance_prompt",
+      "params": {
+        "provider": "openai",
+        "system_prompt": "You write prompts for an image editing model. Output one short English sentence that describes the final picture, nothing else. Style: watercolor illustration, soft paper texture. If the request is empty, describe the reference image in that style.\n\nRequest: {{prompt}}"
+      },
+      "retries": 3,
+      "timeout": 60
+    },
+    {
+      "id": "model",
+      "type": "img2img",
+      "params": {"provider": "openai"},
+      "retries": 3,
+      "timeout": 180
+    },
+    {
+      "id": "out",
+      "type": "output",
+      "params": {"directory": "out", "prefix": "img2img_openai", "keep_same_size": true}
+    }
+  ],
+  "edges": [
+    {"source": "input", "sourceHandle": "image", "target": "fit", "targetHandle": "image"},
+    {"source": "input", "sourceHandle": "prompt", "target": "enhance", "targetHandle": "prompt"},
+    {"source": "input", "sourceHandle": "image", "target": "enhance", "targetHandle": "reference_images"},
+    {"source": "fit", "sourceHandle": "image", "target": "model", "targetHandle": "image"},
+    {"source": "enhance", "sourceHandle": "prompt", "target": "model", "targetHandle": "prompt"},
+    {"source": "input", "sourceHandle": "num_images", "target": "model", "targetHandle": "num_images"},
+    {"source": "model", "sourceHandle": "images", "target": "out", "targetHandle": "outputs"},
+    {"source": "input", "sourceHandle": "image", "target": "out", "targetHandle": "reference"}
+  ]
+}

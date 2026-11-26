@@ -1,27 +1,11 @@
-"""Image I/O and geometry nodes. Images are RGB uint8 numpy arrays (H, W, 3)."""
+"""Geometry and blending nodes. Images are RGB uint8 numpy arrays (H, W, 3)."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import cv2
 import numpy as np
-from PIL import Image
 
 from . import node
-
-
-@node("load_image")
-def load_image(ctx, path: str) -> np.ndarray:
-    return np.array(Image.open(path).convert("RGB"))
-
-
-@node("save")
-def save(ctx, image: np.ndarray, path: str) -> str:
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(image).save(out)
-    return str(out)
 
 
 def pick_closest_size(width: int, height: int, sizes: list[list[int]]) -> tuple[int, int]:
@@ -32,29 +16,39 @@ def pick_closest_size(width: int, height: int, sizes: list[list[int]]) -> tuple[
     if not sizes:
         raise ValueError("sizes must not be empty")
     target = np.log(width / height)
-    best = min(sizes, key=lambda s: abs(np.log(s[0] / s[1]) - target))
+    best = min(sizes, key=lambda s: abs(np.log(int(s[0]) / int(s[1])) - target))
     return int(best[0]), int(best[1])
 
 
-@node("resize_to_allowed")
-def resize_to_allowed(ctx, image: np.ndarray, sizes: list[list[int]]) -> np.ndarray:
-    """Fit an image to one of the sizes a model accepts (scale to cover, center crop).
+@node("resize_to_allowed", inputs=["image"], outputs=["image"])
+def resize_to_allowed(ctx, image: np.ndarray, sizes: list[list[int]], mode: str = "crop") -> dict:
+    """Fit an image to one of the resolutions a model accepts.
 
-    Image models often accept only a few fixed resolutions. Cropping a little
-    is usually better than padding, which the model would try to "fill in".
+    mode="crop": scale to cover the target and center-crop (loses a thin border).
+    mode="pad":  scale to fit inside and extend the canvas outwards by repeating
+                 edge pixels (keeps the whole picture; the model repaints the border).
     """
     h, w = image.shape[:2]
     tw, th = pick_closest_size(w, h, sizes)
-    scale = max(tw / w, th / h)
-    nw, nh = max(tw, round(w * scale)), max(th, round(h * scale))
-    interp = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
-    resized = cv2.resize(image, (nw, nh), interpolation=interp)
-    x0, y0 = (nw - tw) // 2, (nh - th) // 2
-    return resized[y0 : y0 + th, x0 : x0 + tw].copy()
+
+    if mode == "crop":
+        scale = max(tw / w, th / h)
+        nw, nh = max(tw, round(w * scale)), max(th, round(h * scale))
+        resized = cv2.resize(image, (nw, nh), interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC)
+        x0, y0 = (nw - tw) // 2, (nh - th) // 2
+        return {"image": resized[y0 : y0 + th, x0 : x0 + tw].copy()}
+    if mode == "pad":
+        scale = min(tw / w, th / h)
+        nw, nh = min(tw, round(w * scale)), min(th, round(h * scale))
+        resized = cv2.resize(image, (nw, nh), interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC)
+        left, top = (tw - nw) // 2, (th - nh) // 2
+        padded = cv2.copyMakeBorder(resized, top, th - nh - top, left, tw - nw - left, cv2.BORDER_REPLICATE)
+        return {"image": padded}
+    raise ValueError("mode must be 'crop' or 'pad'")
 
 
-@node("composite")
-def composite(ctx, base: np.ndarray, overlay: np.ndarray, mask: np.ndarray) -> np.ndarray:
+@node("composite", inputs=["base", "overlay", "mask"], outputs=["image"])
+def composite(ctx, base: np.ndarray, overlay: np.ndarray, mask: np.ndarray) -> dict:
     """Blend overlay onto base using a 0..255 mask (soft edges supported).
 
     Used after inpainting to keep untouched pixels exactly as in the original,
@@ -66,4 +60,4 @@ def composite(ctx, base: np.ndarray, overlay: np.ndarray, mask: np.ndarray) -> n
         mask = cv2.resize(mask, (base.shape[1], base.shape[0]), interpolation=cv2.INTER_LINEAR)
     alpha = (mask.astype(np.float32) / 255.0)[..., None]
     blended = overlay.astype(np.float32) * alpha + base.astype(np.float32) * (1 - alpha)
-    return np.clip(blended + 0.5, 0, 255).astype(np.uint8)
+    return {"image": np.clip(blended + 0.5, 0, 255).astype(np.uint8)}

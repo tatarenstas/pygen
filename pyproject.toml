@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pygen"
 version = "0.1.0"
-description = "A small graph engine for image generation pipelines: nodes, inpainting, retries, run logs."
+description = "A small graph engine for image generation pipelines: port-based node graphs, prompt enhancement, img2img, inpainting, retries and run logs."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

@@ -8,7 +8,7 @@ import numpy as np
 from . import node
 
 
-@node("make_mask")
+@node("make_mask", inputs=["image"], outputs=["mask"])
 def make_mask(
     ctx,
     image: np.ndarray,
@@ -18,7 +18,7 @@ def make_mask(
     tolerance: float = 40.0,
     grow: int = 0,
     feather: int = 0,
-) -> np.ndarray:
+) -> dict:
     """Build an edit mask.
 
     shape="rect" / "ellipse": fill `box` = [x0, y0, x1, y1].
@@ -55,7 +55,7 @@ def make_mask(
     if feather > 0:
         k = 2 * feather + 1
         mask = cv2.GaussianBlur(mask, (k, k), 0)
-    return mask
+    return {"mask": mask}
 
 
 def _fill_holes(mask: np.ndarray) -> np.ndarray:

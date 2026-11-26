@@ -1,39 +1,53 @@
 {
-  "nodes": {
-    "src": {
-      "type": "load_image",
-      "params": {"path": "examples/input.png"}
+  "nodes": [
+    {
+      "id": "input",
+      "type": "input",
+      "params": {
+        "fields": {
+          "image": {"type": "image", "required": true},
+          "prompt": {"type": "string", "default": "plain brick wall"}
+        },
+        "values": {"image": "examples/input.png"}
+      }
     },
-    "fit": {
+    {
+      "id": "fit",
       "type": "resize_to_allowed",
-      "inputs": {"image": "src"},
-      "params": {"sizes": [[1024, 1024], [1536, 1024], [1024, 1536]]}
+      "params": {"mode": "crop", "sizes": [[1024, 1024], [1536, 1024], [1024, 1536]]}
     },
-    "mask": {
+    {
+      "id": "mask",
       "type": "make_mask",
-      "inputs": {"image": "fit"},
       "params": {"shape": "color", "color": [215, 40, 40], "tolerance": 60, "grow": 12, "feather": 4}
     },
-    "paint": {
+    {
+      "id": "paint",
       "type": "inpaint",
-      "inputs": {"image": "fit", "mask": "mask"},
-      "params": {"provider": "opencv", "prompt": "plain brick wall", "method": "telea", "radius": 7},
+      "params": {"provider": "opencv", "method": "telea", "radius": 7},
       "retries": 3,
       "timeout": 60
     },
-    "blend": {
-      "type": "composite",
-      "inputs": {"base": "fit", "overlay": "paint", "mask": "mask"}
+    {
+      "id": "blend",
+      "type": "composite"
     },
-    "save_mask": {
-      "type": "save",
-      "inputs": {"image": "mask"},
-      "params": {"path": "examples/mask.png"}
-    },
-    "save_result": {
-      "type": "save",
-      "inputs": {"image": "blend"},
-      "params": {"path": "examples/output.png"}
+    {
+      "id": "out",
+      "type": "output",
+      "params": {"directory": "out", "prefix": "inpaint"}
     }
-  }
+  ],
+  "edges": [
+    {"source": "input", "sourceHandle": "image", "target": "fit", "targetHandle": "image"},
+    {"source": "fit", "sourceHandle": "image", "target": "mask", "targetHandle": "image"},
+    {"source": "fit", "sourceHandle": "image", "target": "paint", "targetHandle": "image"},
+    {"source": "mask", "sourceHandle": "mask", "target": "paint", "targetHandle": "mask"},
+    {"source": "input", "sourceHandle": "prompt", "target": "paint", "targetHandle": "prompt"},
+    {"source": "fit", "sourceHandle": "image", "target": "blend", "targetHandle": "base"},
+    {"source": "paint", "sourceHandle": "image", "target": "blend", "targetHandle": "overlay"},
+    {"source": "mask", "sourceHandle": "mask", "target": "blend", "targetHandle": "mask"},
+    {"source": "blend", "sourceHandle": "image", "target": "out", "targetHandle": "outputs"},
+    {"source": "mask", "sourceHandle": "mask", "target": "out", "targetHandle": "outputs"}
+  ]
 }
